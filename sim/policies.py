@@ -4,6 +4,8 @@ The same policy objects are used by the headless simulator (sim/runner.py) and
 by the websocket agents in agents/, so what is evaluated is what plays.
 """
 
+import json
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -150,4 +152,16 @@ class ParamPolicy:
         return EAST if dx > 0 else WEST
 
 
-POLICIES = {"random": RandomPolicy, "scripted": ScriptedPolicy, "param": ParamPolicy}
+ES_BEST = Path(__file__).resolve().parent.parent / "results" / "es_best.json"
+
+
+def es_policy(path: Path = ES_BEST) -> ParamPolicy:
+    """ParamPolicy with the parameters found by sim/train_es.py."""
+    with open(path) as fh:
+        params = json.load(fh)["best"]["params"]
+    policy = ParamPolicy(**params)
+    policy.name = "es"
+    return policy
+
+
+POLICIES = {"random": RandomPolicy, "scripted": ScriptedPolicy, "param": ParamPolicy, "es": es_policy}

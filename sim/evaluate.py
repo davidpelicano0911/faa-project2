@@ -45,7 +45,7 @@ def summarize(rows: list[dict]) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--agents", nargs="+", default=list(POLICIES))
+    p.add_argument("--agents", nargs="+", default=["random", "scripted", "es"], choices=list(POLICIES))
     p.add_argument("--seeds", default="100-129", help="test seeds, e.g. 100-129 or 1,2,3")
     p.add_argument("--max-ticks", type=int, default=MAX_TICKS)
     p.add_argument("--out", default="results/eval.csv")
