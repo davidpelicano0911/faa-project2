@@ -1,0 +1,60 @@
+{
+  "best": {
+    "run": 1,
+    "train_score": 4697.0,
+    "params": {
+      "danger_y": 1.3324609150762277,
+      "danger_dx": 1.8785064542462524,
+      "align": 0.8382453801091817,
+      "lead": 0.2833062750090785,
+      "dive_priority": 3.0
+    }
+  },
+  "runs": [
+    {
+      "run": 0,
+      "train_score": 4683.333333333333,
+      "params": {
+        "danger_y": 1.4087421953600994,
+        "danger_dx": 1.438792134740063,
+        "align": 0.7209476168715709,
+        "lead": 0.37255480361427895,
+        "dive_priority": 3.0
+      }
+    },
+    {
+      "run": 1,
+      "train_score": 4697.0,
+      "params": {
+        "danger_y": 1.3324609150762277,
+        "danger_dx": 1.8785064542462524,
+        "align": 0.8382453801091817,
+        "lead": 0.2833062750090785,
+        "dive_priority": 3.0
+      }
+    },
+    {
+      "run": 2,
+      "train_score": 4647.0,
+      "params": {
+        "danger_y": 1.213742189367081,
+        "danger_dx": 1.2382404384265657,
+        "align": 0.5190925671174843,
+        "lead": 0.4084937626139272,
+        "dive_priority": 2.3980658762609384
+      }
+    }
+  ],
+  "train_seeds": "0-29",
+  "config": {
+    "runs": 3,
+    "gens": 30,
+    "mu": 5,
+    "lam": 15,
+    "sigma0": 0.2,
+    "sigma_end": 0.03,
+    "train_seeds": "0-29",
+    "workers": null,
+    "out": "results"
+  }
+}

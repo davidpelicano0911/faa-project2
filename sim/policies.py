@@ -101,7 +101,7 @@ class ParamPolicy:
     name = "param"
     DEFAULTS = {"danger_y": 4.0, "danger_dx": 1.5, "align": 0.5, "lead": 0.0, "dive_priority": 0.0}
     BOUNDS = {"danger_y": (1.0, 8.0), "danger_dx": (0.5, 3.0), "align": (0.1, 1.0),
-              "lead": (0.0, 1.5), "dive_priority": (0.0, 3.0)}
+              "lead": (0.0, 1.5), "dive_priority": (0.0, 6.0)}
 
     def __init__(self, **params: float) -> None:
         self.p = {**self.DEFAULTS, **params}
