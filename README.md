@@ -170,6 +170,7 @@ python -m sim.evaluate                        # 30 test seeds -> results/eval.cs
 python -m sim.evaluate --max-ticks 54000 --out results/eval_long.csv   # 30-minute games
 python -m sim.analyse                         # tables and failure analysis -> results/summary.md, deaths_es.csv
 python -m sim.plots                           # figures -> results/figures/ (run after sim.analyse)
+python -m sim.issues                          # reproduces the template issues -> results/issues.md
 ```
 
 ---
@@ -274,4 +275,52 @@ python -m sim.evaluate                        # -> results/eval.csv (random, scr
 *TODO (Pedro): results table, plots, failure analysis, limits, future work.*
 
 ## 6. Issues
-*TODO (Pedro).*
+We read `server/logic.py`, `server/server.py` and the game loop of the framework (`aigf/main.py`) and found six issues, ordered by impact. [`sim/issues.py`](sim/issues.py) reproduces all of them on the unmodified game, with fixed seeds (train seeds only), and writes the numbers below to [`results/issues.md`](results/issues.md):
+```bash
+python -m sim.issues      # about 6 s; the output is the same on every run
+```
+Our agent does not use any of them: it sends one action per state and every result in this report is measured at 30 fps.
+
+### 6.1 Unlimited moves per tick (exploit)
+- **What.** `process_action` applies every message as soon as it arrives, and the framework reads the socket in a loop (`async for msg in websocket`) with no limit per tick. A move is always one full cell. So the speed of the player is set by how fast the client sends messages, not by the game: five `move EAST` messages before one tick take the player from x = 5 to x = 10, while a diver at full speed falls 0.47 cells per tick.
+- **Impact.** A client can teleport out of any dive. With the same `es` agent on the train seeds (10-minute games), only adding "jump to the column farthest from the divers below y = 3" takes the lives lost from 22 (16 of 30 games with a death) to **0**. All the deaths of [§5](#5-evaluation-and-conclusion) disappear without any learning.
+- **Reproduce.** `python -m sim.issues` (section 1), or on the real server: `python3 -m server.server --seed 1`, then a client that answers each state with several `{"action": "move", "direction": "EAST"}` messages.
+- **Fix.** Keep at most one pending action per player and apply it in `tick`, or move the player with a fixed speed in cells per second.
+
+### 6.2 The squad jumps when the difficulty changes (bug)
+- **What.** The formation motion is `sin(freq * difficulty_scale * time_elapsed + phase)` (and the sweep `sin(1.2 * difficulty_scale * time_elapsed)`), where `difficulty_scale` grows with the score. When the score changes, the phase does not move smoothly: it jumps by `freq * Δscale * time_elapsed`, a jump that grows with the time played. The fastest legal step of a formation alien is 0.21 cells per tick. After +10 points the step is 0.30 at t = 5 s, 0.71 at 20 s, 2.22 at 60 s and 2.88 at 300 s.
+- **Impact.** Every kill teleports the whole squad until the dive speed reaches its maximum (14: 600 points at wave 1, fewer in later waves). In real 3-minute games (seeds 0–2) there are 92 to 161 ticks above the legal step, with jumps up to 0.82–0.96 cells (`es`) and 1.13–1.54 cells (`scripted`), in the first ~25 s. An agent that aims ahead from the last two positions (as ours does) aims at the wrong place right after each kill. A death resets the score, lowers the difficulty and makes the squad jump again.
+- **Reproduce.** `python -m sim.issues` (section 2); in the viewer, watch the squad in the first 20 s of `--seed 1` with `agents.policy_agent --policy es`: it shakes after each kill.
+- **Fix.** Integrate the phase each tick (`self.t += difficulty_scale * dt`, then `sin(freq * self.t + phase)`) instead of multiplying the total time by the current scale.
+
+### 6.3 Collisions depend on `--fps` (tunnelling)
+- **What.** The framework uses a fixed `dt = 1/fps`, and collisions are only tested at the end of each tick, as a distance below 0.8 (a band 1.6 cells wide). When one tick moves an object further than that, it can pass through. With one diver at full speed straight above the player (41 start heights):
+
+| fps | diver step | diver passes through the player | laser passes through the diver |
+|---|---|---|---|
+| 30 | 0.47 | 0/41 | 0/41 |
+| 15 | 0.93 | 0/41 | 0/41 |
+| 10 | 1.40 | 0/41 | 12/41 |
+| 5 | 2.80 | 17/41 | 13/41 |
+
+- **Impact.** `python3 -m server.server --fps 10` is a different game: lasers miss divers they touch. At `--fps 5` divers also miss the player. The option looks harmless (it only sets the frame rate), but it changes the rules.
+- **Reproduce.** `python -m sim.issues` (section 3).
+- **Fix.** Test collisions on the segment travelled in the tick (swept test), or run the physics at a fixed internal step whatever the server fps.
+
+### 6.4 A diver that reaches the bottom jumps back to the squad and costs nothing at a checkpoint
+- **What.** `reset_dive` only clears `is_diving`. On the next tick the figure-8 formula puts the alien back in the squad: in the test, from (9.00, −0.30) to (2.60, 8.22), 10.7 cells in one tick. The −10 penalty is cut at `checkpoint_score`, so right after a wave the miss costs nothing, and the alien is not removed and can dive again.
+- **Impact.** Letting divers pass is free just after a checkpoint, and the teleport is visible in the viewer. The same jump happens to all divers when the player dies.
+- **Reproduce.** `python -m sim.issues` (section 4).
+- **Fix.** Make the alien fly back to its place, or remove it from the wave, and apply the penalty without the floor.
+
+### 6.5 `high_score` survives `reset_game`
+- **What.** `reset_game` resets score, wave and lives but not `high_score`, and it is also what runs on `reset_sim` and when the agent disconnects. After 60 s of `es` on seed 0 and a reset: score 0, wave 1, `high_score` 1470.
+- **Impact.** The `high_score` field of a new game mixes several games, so it cannot be used as the result of one game (we use `max_score` from a fresh `SpaceInvaders` per game for this reason).
+- **Reproduce.** `python -m sim.issues` (section 5), or in the viewer play a game, press reset and look at the high score.
+- **Fix.** Reset it in `reset_game`, or label it as the session best.
+
+### 6.6 A second agent is never promoted to player
+- **What.** `on_player_connect` only takes the first agent; a second one gets a warning. When the first one leaves, `player_id` becomes `None` and the game goes to LOBBY, but the second agent, still connected, is never made the player: its moves are ignored and the game stays stopped until a new agent connects.
+- **Impact.** If an agent is restarted while its old connection is still open, the new agent is the second one: when the old connection closes, the new agent waits forever.
+- **Reproduce.** `python -m sim.issues` (section 6) calls `on_player_connect(1)`, `on_player_connect(2)`, `on_player_disconnect(1)` and a move from agent 2.
+- **Fix.** Keep a queue of connected agents and promote the next one on disconnect.
