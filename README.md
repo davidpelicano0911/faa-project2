@@ -122,9 +122,41 @@ Fill in: describe the agent your group built. Keep each answer short and concret
 - Five parameters, tuned by a (μ+λ) evolution strategy on the train seeds 0–29 (three independent runs with ES seeds 0, 1, 2). The values and the full method are in [Approach](#3-approach) and [Methodology](#4-methodology).
 
 ### 6. Results
+The `es` agent on the 30 test seeds (100–129), 3-minute games in the headless simulator (`results/eval.csv`). Full tables, with both baselines and the 30-minute games, are in [`results/summary.md`](results/summary.md) and in [Evaluation and Conclusion](#5-evaluation-and-conclusion).
+
 | Seed | Waves cleared | Final score | Lives lost |
 |---|---|---|---|
-| | | | |
+| 100 | 20 | 4800 | 0 |
+| 101 | 19 | 4670 | 0 |
+| 102 | 20 | 4860 | 0 |
+| 103 | 19 | 4570 | 0 |
+| 104 | 19 | 4660 | 0 |
+| 105 | 19 | 4690 | 0 |
+| 106 | 19 | 4710 | 0 |
+| 107 | 19 | 4620 | 0 |
+| 108 | 19 | 4680 | 0 |
+| 109 | 19 | 4680 | 0 |
+| 110 | 20 | 4900 | 0 |
+| 111 | 19 | 4640 | 0 |
+| 112 | 20 | 4850 | 0 |
+| 113 | 19 | 4650 | 0 |
+| 114 | 19 | 4630 | 0 |
+| 115 | 20 | 4900 | 0 |
+| 116 | 19 | 4600 | 0 |
+| 117 | 20 | 4830 | 0 |
+| 118 | 19 | 4680 | 0 |
+| 119 | 19 | 4600 | 1 |
+| 120 | 19 | 4550 | 0 |
+| 121 | 19 | 4720 | 0 |
+| 122 | 19 | 4620 | 0 |
+| 123 | 19 | 4700 | 0 |
+| 124 | 19 | 4490 | 2 |
+| 125 | 19 | 4700 | 0 |
+| 126 | 20 | 4840 | 0 |
+| 127 | 18 | 4430 | 0 |
+| 128 | 20 | 4820 | 0 |
+| 129 | 19 | 4630 | 0 |
+| **mean ± std** | **19.23 ± 0.50** | **4691 ± 117** | **0.10 ± 0.40** |
 
 ### 7. Limitations and Future Work
 -
@@ -135,6 +167,9 @@ python3 -m server.server --seed 1             # terminal 1, viewer on http://loc
 python3 -m agents.policy_agent --policy es    # terminal 2 (also: random, scripted)
 python -m sim.train_es --runs 3 --gens 30     # re-train (about 20 min on 12 cores)
 python -m sim.evaluate                        # 30 test seeds -> results/eval.csv
+python -m sim.evaluate --max-ticks 54000 --out results/eval_long.csv   # 30-minute games
+python -m sim.analyse                         # tables and failure analysis -> results/summary.md, deaths_es.csv
+python -m sim.plots                           # figures -> results/figures/ (run after sim.analyse)
 ```
 
 ---
