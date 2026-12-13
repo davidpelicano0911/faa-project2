@@ -18,9 +18,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 from server.logic import SpaceInvaders
+from sim.diagram import write_pipeline
 from sim.evaluate import parse_seeds
 from sim.policies import ParamPolicy, ScriptedPolicy, es_policy
 from sim.runner import DT, MAX_TICKS, apply_action, run_episode
@@ -48,73 +48,6 @@ def read_csv(path: Path) -> list[dict]:
 
 def col(rows: list[dict], key: str, agent: str | None = None) -> np.ndarray:
     return np.array([float(r[key]) for r in rows if agent is None or r["agent"] == agent])
-
-
-# --------------------------------------------------------------------------- 1. pipeline diagram
-def _box(ax, x, y, w, h, title, body, color):
-    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.04",
-                                fc=color + "22", ec=color, lw=1.5))
-    ax.text(x + w / 2, y + h - 0.07, title, ha="center", va="top", fontsize=9.5, weight="bold", color=INK)
-    ax.text(x + w / 2, y + h - 0.22, body, ha="center", va="top", fontsize=7.8, color=INK, linespacing=1.45)
-
-
-def _arrow(ax, a, b, text="", rad=0.0, color=INK2, dy=0.05):
-    ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=12, lw=1.4, color=color,
-                                 connectionstyle=f"arc3,rad={rad}"))
-    if text:
-        ax.text((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + dy, text, ha="center", va="bottom", fontsize=7.5,
-                color=INK2, style="italic")
-
-
-def _path(ax, pts, color, text="", text_at=None):
-    """Poly-line arrow through pts (last segment carries the head)."""
-    xs, ys = zip(*pts)
-    ax.plot(xs[:-1], ys[:-1], color=color, lw=1.4, solid_joinstyle="round")
-    _arrow(ax, pts[-2], pts[-1], color=color)
-    if text:
-        ax.text(*text_at, text, ha="center", va="bottom", fontsize=7.5, color=color, style="italic")
-
-
-def plot_pipeline(out: Path) -> None:
-    fig, ax = plt.subplots(figsize=(11, 5.8))
-    ax.set_xlim(0, 11)
-    ax.set_ylim(-0.25, 5.75)
-    ax.axis("off")
-    online, offline = "#257de0", "#f47230"
-
-    ax.text(0.05, 5.72, "Online: one decision per game state (agents/policy_agent.py, sim/policies.py)",
-            fontsize=9, color=online, weight="bold", va="top")
-    y, h, w = 3.35, 1.6, 2.45
-    _box(ax, 0.05, y, w, h, "Game state", "player_x, width\naliens: index, x, y, is_diving\n"
-         "valid_actions (laser ready?)", online)
-    _box(ax, 2.85, y, w, h, "Features", "alien vx from previous state\nt_hit = (y − 1) / 8\n"
-         "predicted x = x + lead·vx·t_hit\nthreats: diving, y < danger_y,\n|x − player_x| < danger_dx", online)
-    _box(ax, 5.65, y, w, h, "Rules (priority order)", "1. threat?  → step away\n   from the lowest diver\n"
-         "2. else target = argmin\n   |pred x − px| − dive_priority·div\n   move to it; shoot if |dx| ≤ align",
-         online)
-    _box(ax, 8.45, y, w, h, "Action", "move WEST / EAST\nshoot\nnothing (laser cooling)", online)
-    for x0 in (2.5, 5.3, 8.1):
-        _arrow(ax, (x0, y + h / 2), (x0 + 0.35, y + h / 2))
-    _path(ax, [(9.7, y + h), (9.7, 5.15), (1.3, 5.15), (1.3, y + h)], INK2, "server applies the action; next state "
-          "after dt = 1/30 s", (5.5, 5.17))
-
-    ax.text(0.05, 2.55, "Offline: evolution strategy tunes the 5 parameters (sim/train_es.py)",
-            fontsize=9, color=offline, weight="bold", va="top")
-    y2, h2 = 0.35, 1.6
-    _box(ax, 0.05, y2, 3.1, h2, "(μ+λ) ES, μ = 5, λ = 15", "box [0, 1]^5, Gaussian mutation\n"
-         "σ: 0.2 → 0.03 over 30 generations\nelitist selection\n3 runs (ES seeds 0, 1, 2)", offline)
-    _box(ax, 3.95, y2, 3.1, h2, "Headless simulator", "sim/runner.py, same game logic\n"
-         "fixed dt = 1/30 s, 3-min cap\nplays each candidate on\ntrain seeds 0–29", offline)
-    _box(ax, 7.85, y2, 3.1, h2, "Fitness", "mean final score\nover the 30 train games\n\n"
-         "best run → results/es_best.json", offline)
-    _arrow(ax, (3.15, y2 + h2 / 2), (3.95, y2 + h2 / 2), "candidate")
-    _arrow(ax, (7.05, y2 + h2 / 2), (7.85, y2 + h2 / 2), "30 games")
-    _path(ax, [(9.4, y2), (9.4, 0.05), (1.6, 0.05), (1.6, y2)], INK2, "fitness of each candidate → selection",
-          (5.5, -0.22))
-    _path(ax, [(9.4, y2 + h2), (9.4, 2.75), (6.9, 2.75), (6.9, y)], offline,
-          "learned: danger_y, danger_dx,\nalign, lead, dive_priority", (8.15, 2.78))
-    fig.savefig(out)
-    plt.close(fig)
 
 
 # --------------------------------------------------------------------------- 2. learning curve
@@ -363,7 +296,7 @@ def main() -> None:
     test_seeds = sorted({int(r["seed"]) for r in rows})
     train_seeds = parse_seeds("0-29")
 
-    plot_pipeline(out / "fig1_pipeline.png")
+    write_pipeline(out)  # fig1, drawn as SVG (sim/diagram.py)
     plot_learning(read_csv(res / "es_history.csv"), train_seeds, out / "fig2_learning_curve.png")
     plot_comparison(rows, out / "fig3_baselines.png")
     plot_behaviour(long_rows, test_seeds, args.long_ticks, args.workers, out / "fig4_game_behaviour.png")

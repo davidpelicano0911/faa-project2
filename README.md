@@ -98,9 +98,9 @@ The project structure:
 
 ![Pipeline of the agent](results/figures/fig1_pipeline.png)
 
-*__Figure 1.__ The agent. Top (blue): what runs for every state the server sends, from the raw state to one action. Bottom (orange): how the five parameters of the rules were found offline, by an evolution strategy that plays each candidate on the 30 train seeds in the headless simulator.*
+*__Figure 1.__ The agent and its training. Top: for every state the server sends, the agent (1) reads features from the state, drawn here on the real 11 × 11 board: the x-speed of a diving alien from its previous position, the aim point ahead of it (a fraction `lead` of its motion until a laser reaches it), and the danger zone around the player, to scale; (2) applies two rules in order, dodge first and attack otherwise; (3) sends one action. Bottom: the evolution strategy that found the five parameters offline. Orange marks what was learned: the five parameters, the tags that show which rule uses each one, and the danger zone they define.*
 
-The blue boxes are described in [Perception](#2-perception), [Decision Making](#3-decision-making) and [Actions](#4-actions); the orange ones in [Approach §3.4](#34-the-evolution-strategy). Only the five parameters cross from the offline part to the online part: the rules themselves are fixed.
+The three panels are described in [Perception](#2-perception), [Decision Making](#3-decision-making) and [Actions](#4-actions); the training band in [Approach §3.4](#34-the-evolution-strategy). Only the five parameters cross from training to the agent: the rules themselves are fixed.
 
 ### 2. Perception
 - Fields used: `player_x`, `width`, `aliens` (`index`, `x`, `y`, `is_diving`) and `valid_actions` (to know whether the laser is ready). `lasers` are not used.
@@ -177,7 +177,7 @@ python -m sim.train_es --runs 3 --gens 30     # re-train (about 20 min on 12 cor
 python -m sim.evaluate                        # 30 test seeds -> results/eval.csv
 python -m sim.evaluate --max-ticks 54000 --out results/eval_long.csv   # 30-minute games
 python -m sim.analyse                         # tables and failure analysis -> results/summary.md, deaths_es.csv
-python -m sim.plots                           # figures -> results/figures/ (run after sim.analyse)
+python -m sim.plots                           # figures -> results/figures/ (run after sim.analyse; fig1 needs inkscape)
 python -m sim.issues                          # reproduces the template issues -> results/issues.md
 ```
 
