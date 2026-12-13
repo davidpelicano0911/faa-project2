@@ -82,22 +82,25 @@ The project structure:
 - `tests/`: Game unit tests.
 
 ## Group Identification
-Fill in before submitting.
 
 | Number | Name | E-mail |
 |---|---|---|
-| | | |
-| | | |
-| | | |
+| 113391 | David Pelicano | davidpoetapelicano@ua.pt |
+| 114208 | Pedro Melo | pedro.m.melo@ua.pt |
 
-- Group number:
-- Course and academic year:
+- Group number: TODO
+- Course and academic year: MEI (David Pelicano) and MECT (Pedro Melo), course unit FAA (Fundamentos de Aprendizagem Automática), University of Aveiro, 2026/2027
 
 ## Agent Architecture
-Fill in: describe the agent your group built. Keep each answer short and concrete.
 
 ### 1. Overview
 - **Type: hybrid, a reactive rule-based controller whose parameters are learned.** The controller only reacts to the current state (plus the previous one, to estimate velocities); its five thresholds are not hand-picked but found offline by an evolution strategy (Class 02) that plays thousands of games in a headless copy of the game. A reactive agent is enough because the only danger in the game, the diving alien, can be read directly from the state, and the learned part makes it good at it. See [Approach](#3-approach).
+
+![Pipeline of the agent](results/figures/fig1_pipeline.png)
+
+*__Figure 1.__ The agent. Top (blue): what runs for every state the server sends, from the raw state to one action. Bottom (orange): how the five parameters of the rules were found offline, by an evolution strategy that plays each candidate on the 30 train seeds in the headless simulator.*
+
+The blue boxes are described in [Perception](#2-perception), [Decision Making](#3-decision-making) and [Actions](#4-actions); the orange ones in [Approach §3.4](#34-the-evolution-strategy). Only the five parameters cross from the offline part to the online part: the rules themselves are fixed.
 
 ### 2. Perception
 - Fields used: `player_x`, `width`, `aliens` (`index`, `x`, `y`, `is_diving`) and `valid_actions` (to know whether the laser is ready). `lasers` are not used.
@@ -159,7 +162,12 @@ The `es` agent on the 30 test seeds (100–129), 3-minute games in the headless 
 | **mean ± std** | **19.23 ± 0.50** | **4691 ± 117** | **0.10 ± 0.40** |
 
 ### 7. Limitations and Future Work
--
+Details and numbers in [Evaluation and Conclusion](#5-evaluation-and-conclusion).
+- **The dodge band is thinner than one step of a diver.** The learned `danger_y` = 1.23 and a collision happens below y ≈ 0.78, so the agent only reacts to a diver inside a band 0.45 cells high. At full speed a diver falls 0.467 cells per state, so 2.7% of the dives are never seen inside the band and the agent stays under them. This causes 52 of the 56 lives lost in the 30-minute games.
+- **The ES did not see this failure.** Its fitness is the score of 3-minute games, where this death happens about once every 14–16 minutes, so it costs almost nothing.
+- **A wall can turn the dodge into a step towards the diver** (4 of the 56 lives): at x = 0 or 10 with the diver on the inner side, the rule wants to step out, the wall blocks it and the code steps the other way.
+- **The agent is purely reactive.** It keeps one previous state, ignores `lasers` and has only five parameters; it cannot plan a path between several divers (all 56 deaths had one diver on screen, so this was not the limit here).
+- **Future work.** Train with longer games or with a penalty per life lost; give `danger_y` a lower bound of collision height + one step (≈ 1.25); stand still at a wall instead of stepping into the diver. On the train seeds, only raising `danger_y` to 1.3 takes the lives lost in 10-minute games from 22 to 2.
 
 ### 8. Run Instructions
 ```bash
@@ -178,10 +186,37 @@ python -m sim.issues                          # reproduces the template issues -
 # Project Report
 
 ## 1. Identification
-*TODO (Pedro).*
+- **Group:** David Pelicano (113391, MEI) and Pedro Melo (114208, MECT), see [Group Identification](#group-identification).
+- **Course unit:** FAA, University of Aveiro, 2026/2027. **Date:** December 2026.
+- **Topic:** 2, the Space Invaders agent. Repository: <https://github.com/davidpelicano0911/faa-project2>.
+- **The project in one line:** a reactive rule-based Space Invaders agent whose five thresholds are learned by a (μ+λ) evolution strategy in a headless copy of the game.
 
 ## 2. Problem
-*TODO (Pedro).*
+
+### 2.1 The game
+The game ([`server/logic.py`](server/logic.py)) is played on an 11 × 11 board. The player sits on the bottom row (y = 0) and moves one cell West or East per action, between x = 0 and x = 10. It shoots lasers that start at y = 1 and rise at 8 cells/s, with a cooldown of 0.5 s. A squad of aliens (two rows of five, three rows from wave 3) sways at the top of the board. Every few seconds an alien leaves the squad and dives towards the player. A diver that touches the player costs a life and resets the score to the last checkpoint; the game ends after 3 lives. Clearing a wave gives 100 points and a checkpoint. The game gets harder with the wave and the score: divers become faster (up to 14 cells/s), more frequent and more numerous ([Game Rules and Difficulty](#game-rules-and-difficulty)). There is no time limit.
+
+### 2.2 Observations and actions
+The server runs at 30 ticks per second and sends the full state to the agent after every tick:
+
+| Field | Content |
+|---|---|
+| `player_x`, `player_y` | position of the player |
+| `width`, `height` | size of the board (11 × 11) |
+| `aliens` | the active aliens: `index`, `x`, `y`, `is_diving` |
+| `lasers` | the lasers on the board: `x`, `y`, `speed`, `active` |
+| `valid_actions` | the actions allowed now (`shoot` only when the laser is ready) |
+| `score`, `lives`, `wave`, `high_score`, `game_over` | game status |
+
+The state is complete (nothing is hidden) and compact, but it has no velocities: the agent has to estimate them from consecutive states. The agent answers each state with one action: `move WEST`, `move EAST`, `shoot`, or nothing.
+
+### 2.3 Goal
+Score as many points as possible, which means clearing waves quickly, without losing lives. We measure it with the score, the waves cleared and the lives lost per game ([Methodology §4.3](#43-metrics)), over many seeds, against a random and a scripted baseline.
+
+### 2.4 Why this topic
+- **A real control problem.** Decisions are taken 30 times per second against moving targets, and the agent must trade attacking (score) against dodging (lives).
+- **A good fit for blind optimisation (Class 02).** The score of a policy is only known by playing; it is noisy across seeds and jumps when a life is lost, so it has no useful gradient.
+- **A fair and reproducible evaluation.** The game is deterministic for a given seed and cheap to simulate, so every agent can be trained and tested on thousands of games, on the same seeds, on a laptop.
 
 ## 3. Approach
 
@@ -272,7 +307,102 @@ python -m sim.evaluate                        # -> results/eval.csv (random, scr
 ```
 
 ## 5. Evaluation and Conclusion
-*TODO (Pedro): results table, plots, failure analysis, limits, future work.*
+All numbers come from the CSV files in [`results/`](results/) and are recomputed by scripts: `python -m sim.analyse` writes the tables to [`results/summary.md`](results/summary.md) and `python -m sim.plots` draws the figures. The pipeline of the agent is in [Figure 1](#1-overview).
+
+### 5.1 Learning curve
+
+![Learning curve of the evolution strategy](results/figures/fig2_learning_curve.png)
+
+*__Figure 2.__ Training of the evolution strategy (`results/es_history.csv`). (a) Fitness (mean score on the 30 train seeds, 3-minute games) of the best individual (solid) and the population mean (dashed), for the 3 independent runs; dotted line: the `scripted` baseline on the same seeds. (b) The five parameters of the best individual per generation; the y axis is the search interval and the dotted line the `scripted` value.*
+
+- **The three runs reach the same fitness.** The best individual ends at 4710, 4695 and 4696 (run 0, 1, 2), eight times the `scripted` baseline (571) on the same seeds. The spread between runs (15 points) is far smaller than the spread between seeds of one agent (≈ 120 points, §5.2), so the result does not depend on the ES seed.
+- **Most of the gain is found early.** The best of the initial population (19 random points plus `scripted`) is already above 4300 in every run: the rules are good, only the `scripted` thresholds are bad. By generation 10 the best is at 4647–4673 and the population mean at 3900–4100; the last 20 generations add less than 2% to the best and mostly pull the population towards it.
+- **The runs agree on what matters.** `danger_y` falls from 4.0 (`scripted`) to 1.2–1.3 in all three runs: dodge only at the last moment and keep shooting the rest of the time. `lead` settles at 0.3–0.4 (aim ahead, but less than the full linear prediction) and `dive_priority` goes to the top of its interval (always shoot the diver first). `danger_dx` and `align` differ between runs (1.6–2.7 and 0.68–0.76) with the same fitness, so the score is flat in those directions.
+- The agent uses run 0, the best by **train** fitness; the test seeds were never looked at to choose it.
+
+### 5.2 Comparison with the baselines
+Test seeds 100–129, 3-minute games, the same 30 games for every agent (`results/eval.csv`):
+
+| Metric | `random` | `scripted` | `es` |
+|---|---|---|---|
+| score | 213 ± 102 (205, [0, 380]) | 532 ± 185 (540, [200, 950]) | **4691 ± 117** (4680, [4430, 4900]) |
+| waves cleared | 1.47 ± 0.57 (1.5, [0, 2]) | 2.93 ± 0.98 (3, [1, 5]) | **19.23 ± 0.50** (19, [18, 20]) |
+| lives lost | 3 ± 0 (3, [3, 3]) | 3 ± 0 (3, [3, 3]) | **0.10 ± 0.40** (0, [0, 2]) |
+| kills | 21.0 ± 6.0 (20.5, [7, 33]) | 41.6 ± 14.3 (39, [18, 76]) | **284 ± 6.0** (285, [272, 296]) |
+| accuracy | 0.479 ± 0.084 (0.470, [0.314, 0.667]) | 0.681 ± 0.063 (0.673, [0.581, 0.800]) | **0.850 ± 0.017** (0.853, [0.814, 0.884]) |
+| time survived [s] | 27.8 ± 7.3 (26.8, [9.8, 43.7]) | 33.2 ± 10.6 (31.7, [17.1, 64.0]) | **180 ± 0** (180, [180, 180]) |
+
+Each cell is mean ± standard deviation (median, [min, max]) over the 30 test seeds. `max_score` is in [`results/summary.md`](results/summary.md).
+
+![Comparison with the baselines](results/figures/fig3_baselines.png)
+
+*__Figure 3.__ The three agents on the 30 test seeds (3-minute games). Boxes: quartiles; whiskers: 1.5 IQR; dots: one game each; numbers on top: mean ± std. The score axis is logarithmic.*
+
+- **`es` is better than both baselines on every seed.** Its score is 8.8 times that of `scripted` and its worst game (4430) is 4.7 times the best `scripted` game (950). The comparison is paired (same seeds): `es` > `scripted` on 30/30 seeds and `scripted` > `random` on 29/30.
+- **The gain comes from survival.** Both baselines lose all 3 lives in every game, `random` after 28 s and `scripted` after 33 s on average. `es` plays the full 3 minutes in all 30 games and loses 3 lives in total (seed 119: 1, seed 124: 2). With the same rules as `scripted`, the learned thresholds turn a game of half a minute into one without deaths.
+- **It also shoots better.** Accuracy goes from 0.681 to 0.850 thanks to aim-ahead (`lead`) and the wider `align`. With 284 kills in 3 minutes, it clears a wave every 9.4 s.
+- **The spread of `es` is small** (std 117, 2.5% of the mean): the seed changes the dive sequence, but not the outcome. The two outliers in lives lost (seeds 119 and 124) are analysed in §5.4.
+
+### 5.3 Game behaviour in long games
+The game has no time limit, so 3 minutes may hide what happens later. The same 30 test seeds were played for 30 minutes (`results/eval_long.csv`). `random` and `scripted` give exactly the same results as in §5.2, since all their games end before 65 s. For `es`:
+
+| Metric | Mean ± std | Median | Range |
+|---|---|---|---|
+| score | 42277 ± 8713 | 46575 | [12780, 47570] |
+| waves cleared | 172 ± 35 | 190 | [53, 194] |
+| lives lost | 1.87 ± 1.01 | 2 | [0, 3] |
+| accuracy | 0.857 ± 0.006 | 0.856 | [0.846, 0.872] |
+| time survived [min] | 27.1 ± 5.6 | 30 | [8.2, 30] |
+
+![Game behaviour over 30 minutes](results/figures/fig4_game_behaviour.png)
+
+*__Figure 4.__ The 30-minute games on the test seeds. (a) For each seed, when `es` loses a life (circle) and its last life (cross); green lines survived the 30 minutes. (b) Score of `es` over time, one line per seed; crosses: game over. (c) Fraction of games still running over time for the three agents (log time axis). Dotted lines: the 3-minute cap of training and of §5.2.*
+
+- **The agent does not slow down.** Its score grows at a constant 1560 points per minute (6.4 waves per minute) for the whole 30 minutes (b). The difficulty reaches its maximum (dive speed 14 cells/s, one dive per second, 3 divers) within the first minute, so after that the game does not change.
+- **Lives are lost at a low, constant rate.** 21 of the 30 games survive the 30 minutes; 9 end earlier, the first after 8 minutes (a, c). After 4 minutes the rate is 0.06–0.07 deaths per seed-minute, about one life every 14–16 minutes of play.
+- **The early deaths around 3–4 minutes are chance.** In (a) six lives are lost between 3 and 4 minutes (0.20 per seed-minute, three times the later rate). All seeds play almost in step (they reach wave ≈ 22 at the same time), so similar situations happen at the same time; the train seeds show no such peak (0.10 at 3–4 min against 0.09 at 4–10 min), and the fraction of dives that cause the failure of §5.4 is the same in every interval (2.1–2.9%).
+- The baselines (c) lose all their lives within the first minute: there is no long-game behaviour to compare.
+
+### 5.4 Failure analysis
+`es` lost 56 lives in the 30-minute test games ([`results/deaths_es.csv`](results/deaths_es.csv)). For each one we looked at the states before the death. All 56 happened with **a single diver** on the screen, so the agent is never overwhelmed by several divers: it fails on one diver it should dodge.
+
+![Failure analysis](results/figures/fig5_failures.png)
+
+*__Figure 5.__ (a) Height of the fatal diver in the last four states before each of the 56 lives lost by `es` (30-minute test games). The green band is where the agent dodges (y < `danger_y` = 1.228); the dashed line is where the diver touches the player (y ≈ 0.78). (b) Diagnostic on the train seeds 0–29 (10-minute games): lives lost when only `danger_y` is changed, split by cause.*
+
+- **Band skip (52 of 56).** The agent dodges a diver only when it is below `danger_y` = 1.228; a collision happens below y ≈ 0.78. The dodge band is 0.45 cells high, but at full speed a diver falls 0.467 cells between two states. When the last state before the band shows the diver at y ≈ 1.23–1.26, the next one already shows it below 0.78: the agent never sees it in the band, stays under it waiting for the laser, and dies (a, green lines). 2.7% of all dives skip the band; most of them are shot down or do not fall on the player.
+- **Wall (4 of 56).** The player is at x = 0 or x = 10 and the diver is on the inner side. The rule steps away from the diver, the wall blocks that step, and the code then steps the other way, into the diver (a, black lines).
+- **The 3 lives lost in the 3-minute games** (seeds 119 and 124) are all band skips.
+- **Why the ES chose it.** A small `danger_y` lets the agent keep shooting instead of dodging, which is worth points in every game. The band skip costs a life about once every 15 minutes, so in a 3-minute fitness it is almost invisible. The ES did what it was asked: it maximised the 3-minute score.
+- **The diagnosis is confirmed (b).** Changing only `danger_y` on the train seeds (never the test seeds; this was not used to choose the agent):
+
+| `danger_y` | Lives lost | Band skip | Wall | Games over |
+|---|---|---|---|---|
+| 1.228 (learned) | 22 | 18 | 4 | 2 |
+| 1.3 | 2 | 0 | 2 | 0 |
+| 1.4 | 4 | 0 | 4 | 0 |
+| 1.6 | 5 | 0 | 5 | 0 |
+
+  As soon as the band is taller than one step (`danger_y` ≥ 1.25), band skips disappear and only the wall cases remain. Run 2 of the ES (`danger_y` = 1.34) already had a band wider than one step. We did not change the agent: the reported results are those of the agent chosen by the protocol of [§4](#4-methodology).
+
+### 5.5 Limits
+- **The fitness only sees 3 minutes.** It rewards the score and ignores rare deaths (§5.4). The 30-minute evaluation shows the cost, but it was not part of training.
+- **Results are measured in the simulator.** The simulator uses a fixed `dt` = 1/30 s. On the real server `dt` follows the event loop, and the agent depends on the step of a diver between two states, so a slower machine or a different `--fps` changes the game ([§6.3](#63-collisions-depend-on---fps-tunnelling)). The agent runs on the real server with the same code, but the numbers are from the simulator.
+- **30 test seeds.** Enough for the large differences between agents (30/30 paired wins), but the death rate in long games (56 lives in total) is known only roughly.
+- **A simple policy.** Two rules and five parameters, one previous state, no use of `lasers`. It works because the game has mostly one diver at a time near the player; it would not plan around several threats.
+- **The game has bugs that affect the agent.** The squad jumps after each kill during the first ~25 s ([§6.2](#62-the-squad-jumps-when-the-difficulty-changes-bug)), which breaks the velocity estimate used for aim-ahead.
+
+### 5.6 Future work
+- **Train for what we measure.** Longer games in the fitness, or a penalty per life lost, so that rare deaths have a cost.
+- **Constrain the search with the physics.** A lower bound on `danger_y` of collision height + one step of a diver (≈ 1.25), so the dodge band cannot be skipped. On the train seeds, `danger_y` = 1.3 alone takes the lives lost in 10-minute games from 22 to 2.
+- **Fix the wall rule.** At a wall, stand still when the free side is blocked instead of stepping into the diver.
+- **Learn more of the policy.** With the cheap simulator, a small neural policy trained by the same ES, or reinforcement learning (Class 13), could learn when to dodge instead of using a threshold.
+
+### 5.7 Conclusions
+- **Learning the thresholds of simple rules is enough to play this game well.** The same two rules go from 532 ± 185 points (`scripted`) to 4691 ± 117 points (`es`) in 3-minute test games, and from 3 lives lost to 0.10 ± 0.40.
+- **The result is robust.** It holds on all 30 unseen test seeds, the three ES runs converge to the same fitness and to the same key parameters, and the spread between seeds is 2.5% of the mean.
+- **It lasts.** In 30-minute games the agent scores 42277 ± 8713 points at a constant rate, and 21 of 30 games survive the full time.
+- **Its main failure is understood.** 52 of the 56 lives lost in long games come from one parameter: a dodge band thinner than one step of a diver, chosen because the 3-minute fitness could not see it. The fix is known and cheap; the lesson is that the agent optimises exactly the objective it is given.
 
 ## 6. Issues
 We read `server/logic.py`, `server/server.py` and the game loop of the framework (`aigf/main.py`) and found six issues, ordered by impact. [`sim/issues.py`](sim/issues.py) reproduces all of them on the unmodified game, with fixed seeds (train seeds only), and writes the numbers below to [`results/issues.md`](results/issues.md):
