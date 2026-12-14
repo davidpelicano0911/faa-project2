@@ -88,7 +88,7 @@ The project structure:
 | 113391 | David Pelicano | davidpoetapelicano@ua.pt |
 | 114208 | Pedro Melo | pedro.m.melo@ua.pt |
 
-- Group number: TODO
+- Group number: G04
 - Course and academic year: MEI (David Pelicano) and MECT (Pedro Melo), course unit FAA (Fundamentos de Aprendizagem Automática), University of Aveiro, 2026/2027
 
 ## Agent Architecture
